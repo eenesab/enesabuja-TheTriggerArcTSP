@@ -116,9 +116,10 @@ def _prefix(costs):
     return pref
 
 
-def local_search(inst, arc_seq, time_limit=3.0, arc_of=None):
+def local_search(inst, arc_seq, time_limit=3.0, arc_of=None, on_improve=None):
     """
     First-improvement: merr lëvizjen e parë që e ul koston dhe fillon nga e para.
+    on_improve(kosto) thirret pas çdo përmirësimi (përdoret për grafikun e konvergjencës).
     Kthen (harqet, kosto, numri i lëvizjeve).
     """
     if arc_of is None:
@@ -151,5 +152,7 @@ def local_search(inst, arc_seq, time_limit=3.0, arc_of=None):
                 best = pref[-1]
                 moves += 1
                 improved = True
+                if on_improve is not None:
+                    on_improve(best)
                 break
     return arcs, best, moves

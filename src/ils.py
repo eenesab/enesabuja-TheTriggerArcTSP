@@ -2,7 +2,7 @@
 import random
 import time
 
-from src.localsearch import make_arc_of, arcs_of, local_search
+from src.localsearch import make_arc_of, arcs_of, local_search, tour_cost_fast
 
 
 def _random_move(nodes, arc_of, rng, tries=100):
@@ -30,13 +30,28 @@ def _random_move(nodes, arc_of, rng, tries=100):
     return nodes
 
 
-def iterated_local_search(inst, arc_seq, time_limit=5.0, seed=0, kick=3):
-    """Kthen (harqet më të mira, kosto, numri i iterimeve)."""
+def iterated_local_search(inst, arc_seq, time_limit=5.0, seed=0, kick=3, trace=None):
+    """
+    Kthen (harqet më të mira, kosto, numri i iterimeve).
+    Nëse trace është një listë, i shton (sekonda nga nisja, kostoja më e mirë deri atëherë).
+    """
     rng = random.Random(seed)
     arc_of = make_arc_of(inst)
     t0 = time.perf_counter()
 
-    cur, cur_cost, _ = local_search(inst, arc_seq, time_limit, arc_of)
+    record = {"best": tour_cost_fast(inst, arc_seq)}
+    if trace is not None:
+        trace.append((0.0, record["best"]))
+
+    def on_improve(c):
+        # Regjistrojmë vetëm kur kostoja përmirëson rekordin global
+        if c < record["best"] - 1e-9:
+            record["best"] = c
+            trace.append((time.perf_counter() - t0, c))
+
+    cb = on_improve if trace is not None else None
+
+    cur, cur_cost, _ = local_search(inst, arc_seq, time_limit, arc_of, cb)
     best, best_cost = cur, cur_cost
     iters = 0
     while time.perf_counter() - t0 < time_limit:
@@ -45,10 +60,12 @@ def iterated_local_search(inst, arc_seq, time_limit=5.0, seed=0, kick=3):
             nodes = _random_move(nodes, arc_of, rng)
         kicked = arcs_of(nodes, arc_of)
         remaining = time_limit - (time.perf_counter() - t0)
-        new, new_cost, _ = local_search(inst, kicked, remaining, arc_of)
+        new, new_cost, _ = local_search(inst, kicked, remaining, arc_of, cb)
         iters += 1
         if new_cost <= cur_cost:               # pranojmë edhe barazimin
             cur, cur_cost = new, new_cost
         if new_cost < best_cost - 1e-9:
             best, best_cost = new, new_cost
+    if trace is not None:
+        trace.append((time.perf_counter() - t0, best_cost))
     return best, best_cost, iters
