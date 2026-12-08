@@ -7,6 +7,7 @@ import sys
 import time
 import tracemalloc
 
+from src.solutions import instance_info, save_solution
 from src.runfiles import new_run, require_instances, write_rows
 from src.loader import load_instance
 from src.evaluator import check_cost, tour_cost, build_trigger_index
@@ -62,12 +63,19 @@ def run(names, files, outdir):
         ls_dt = time.perf_counter() - t0
         check_cost(inst, ls_arcs, ls_cost, trig)
 
+        info = instance_info(path)
+        for method, route, cost, limit in (("baseline", tour, base, None), ("ls", ls_arcs, ls_cost, LS_LIMIT)):
+            save_solution(outdir / f"{name}-{method}-0.json", inst, info, route, cost,
+                          method=method, seed=0, seconds=limit, trig=trig)
+
         ils_costs = []
         for seed in SEEDS:
             t0 = time.perf_counter()
             arcs, cost, iters = iterated_local_search(inst, tour, ILS_LIMIT, seed=seed)
             dt = time.perf_counter() - t0
             check_cost(inst, arcs, cost, trig)
+            save_solution(outdir / f"{name}-ils-{seed}.json", inst, info, arcs, cost,
+                          method="ils", seed=seed, seconds=ILS_LIMIT, trig=trig)
             ils_costs.append(cost)
             rows.append({
                 "instance": name, "nodes": inst.n, "arcs": len(inst.arcs), "relations": n_rel,

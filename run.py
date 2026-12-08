@@ -1,7 +1,9 @@
 """Baseline + local search + ILS mbi të gjitha instancat në data/; shkruan metrics.csv në runs/."""
 import glob
+from pathlib import Path
 import time
 
+from src.solutions import instance_info, save_solution
 from src.runfiles import new_run, write_rows
 from src.loader import load_instance
 from src.evaluator import check_cost, tour_cost, build_trigger_index
@@ -37,7 +39,14 @@ def run(outdir):
         ils_dt = time.perf_counter() - t0
         check_cost(inst, ils_arcs, ils_cost, trig)
 
-        gain = 100 * (base - ils_cost) / base
+        info = instance_info(path)
+        for method, route, cost, limit in (("baseline", tour, base, None),
+                                           ("ls", ls_arcs, ls_cost, LS_LIMIT),
+                                           ("ils", ils_arcs, ils_cost, ILS_LIMIT)):
+            file = outdir / f"{Path(path).stem}-{method}-0.json"
+            save_solution(file, inst, info, route, cost, method=method, seed=0, seconds=limit, trig=trig)
+
+        gain = 100 * (base - ils_cost) / base if base else 0.0
         print(f"{path:<26}{inst.n:>5}{base:>10.1f}{ls_cost:>9.1f}{ils_cost:>9.1f}{gain:>7.1f}{iters:>7}{ls_dt:>7.2f}")
         rows.append({
             "instance": path.replace("\\", "/"), "nodes": inst.n, "arcs": len(inst.arcs),

@@ -9,6 +9,7 @@ import os
 import statistics
 import sys
 from pathlib import Path
+from src.solutions import instance_info, save_solution
 from src.runfiles import new_run, require_instances, write_rows
 
 INSTANCES = ["grf14", "grf18", "grf114", "grf134"]
@@ -37,13 +38,19 @@ def run(files, outdir):
         if tour is None:
             raise SystemExit(f"No baseline tour found for {name}.")
         base = tour_cost(inst, tour, trig)
-        _, ls_cost, _ = local_search(inst, tour, LS_LIMIT)
+        ls_arcs, ls_cost, _ = local_search(inst, tour, LS_LIMIT)
         rows.append(dict(instance=name, nodes=inst.n, kind="baseline", seed="", time=0.0, cost=base))
         rows.append(dict(instance=name, nodes=inst.n, kind="ls", seed="", time=0.0, cost=ls_cost))
+        info = instance_info(files[name])
+        for method, route, cost, limit in (("baseline", tour, base, None), ("ls", ls_arcs, ls_cost, LS_LIMIT)):
+            save_solution(outdir / f"{name}-{method}-0.json", inst, info, route, cost,
+                          method=method, seed=0, seconds=limit, trig=trig)
         for seed in SEEDS:
             trace = []
             arcs, cost, iters = iterated_local_search(inst, tour, TIME_LIMIT, seed=seed, trace=trace)
             check_cost(inst, arcs, cost, trig)
+            save_solution(outdir / f"{name}-ils-{seed}.json", inst, info, arcs, cost,
+                          method="ils", seed=seed, seconds=TIME_LIMIT, trig=trig)
             for t, c in trace:
                 rows.append(dict(instance=name, nodes=inst.n, kind="ils", seed=seed,
                                  time=t, cost=c))
