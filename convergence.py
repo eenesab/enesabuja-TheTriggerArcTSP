@@ -24,7 +24,7 @@ def gain(base, x):
 
 def run(files, outdir):
     from src.loader import load_instance
-    from src.evaluator import is_valid, tour_cost, build_trigger_index
+    from src.evaluator import check_cost, tour_cost, build_trigger_index
     from src.algorithms import nearest_neighbour
     from src.localsearch import local_search
     from src.ils import iterated_local_search
@@ -43,8 +43,7 @@ def run(files, outdir):
         for seed in SEEDS:
             trace = []
             arcs, cost, iters = iterated_local_search(inst, tour, TIME_LIMIT, seed=seed, trace=trace)
-            assert is_valid(inst, arcs), "tur jo i vlefshëm"
-            assert abs(tour_cost(inst, arcs, trig) - cost) < 1e-6, "kosto e papërputhshme"
+            check_cost(inst, arcs, cost, trig)
             for t, c in trace:
                 rows.append(dict(instance=name, nodes=inst.n, kind="ils", seed=seed,
                                  time=t, cost=c))

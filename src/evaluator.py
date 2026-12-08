@@ -1,4 +1,7 @@
 """Llogarit koston e një ture Trigger Arc TSP dhe kontrollon vlefshmërinë."""
+from collections.abc import Sequence
+from math import isclose, isfinite
+from numbers import Integral
 
 
 def build_trigger_index(inst):
@@ -17,22 +20,34 @@ def arc_lookup(inst):
 
 def is_valid(inst, arc_seq):
     """Turi është Hamiltonian: fillon e mbaron në 0, viziton çdo nyje një herë."""
-    if len(arc_seq) != inst.n:
+    if not isinstance(arc_seq, Sequence) or len(arc_seq) != inst.n or not arc_seq:
         return False
-    node = 0
-    seen = set()
-    for a in arc_seq:
-        u, v, _ = inst.arcs[a]
-        if u != node or v in seen:
-            if not (v == 0 and len(seen) == inst.n - 1 and u == node):
-                return False
-        seen.add(v)
-        node = v
-    return node == 0 and len(seen) == inst.n
+    current = 0
+    seen = {0}
+    for position, arc in enumerate(arc_seq):
+        if isinstance(arc, bool) or not isinstance(arc, Integral) or not 0 <= arc < len(inst.arcs):
+            return False
+        start, end, _ = inst.arcs[arc]
+        if start != current or not 0 <= end < inst.n:
+            return False
+        if position == inst.n - 1:
+            return end == 0 and len(seen) == inst.n
+        if end in seen:
+            return False
+        seen.add(end)
+        current = end
+    return False
+
+
+def require_valid(inst, arc_seq):
+    if not is_valid(inst, arc_seq):
+        raise ValueError("Invalid depot-rooted Hamiltonian tour or arc ID.")
+
 
 
 def tour_cost(inst, arc_seq, trig_index=None):
     """Kosto totale e turit (listë indeksesh harqesh) me efektet e trigger-ave."""
+    require_valid(inst, arc_seq)
     if trig_index is None:
         trig_index = build_trigger_index(inst)
     last = {}      # last[target] = kosto e vendosur nga trigger-i i fundit
@@ -49,3 +64,9 @@ def nodes_to_arcs(inst, nodes):
     lookup = arc_lookup(inst)
     cycle = list(nodes) + [nodes[0]]
     return [lookup[(cycle[i], cycle[i + 1])] for i in range(len(nodes))]
+
+def check_cost(inst, arc_seq, claimed_cost, trig_index=None):
+    measured = tour_cost(inst, arc_seq, trig_index)
+    if not isfinite(claimed_cost) or not isclose(measured, claimed_cost, rel_tol=0, abs_tol=1e-6):
+        raise ValueError(f"Claimed cost {claimed_cost} differs from replayed cost {measured}.")
+    return measured

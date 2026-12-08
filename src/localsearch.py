@@ -1,6 +1,7 @@
 """Local search (relocate + swap) për Trigger Arc TSP, me kontroll të shpejtë fizibiliteti
 dhe kostim të pjesshëm (shuma prefikse)."""
 import time
+from src.evaluator import require_valid
 
 
 def make_arc_of(inst):
@@ -30,6 +31,7 @@ def arc_costs(inst, arc_seq):
 
 def tour_cost_fast(inst, arc_seq):
     """Kosto totale e turit."""
+    require_valid(inst, arc_seq)
     total = 0.0
     for c in arc_costs(inst, arc_seq):
         total += c

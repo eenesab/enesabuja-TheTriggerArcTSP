@@ -4,19 +4,13 @@ import time
 
 from src.runfiles import new_run, write_rows
 from src.loader import load_instance
-from src.evaluator import is_valid, tour_cost, build_trigger_index
+from src.evaluator import check_cost, tour_cost, build_trigger_index
 from src.algorithms import nearest_neighbour
 from src.localsearch import local_search
 from src.ils import iterated_local_search
 
 LS_LIMIT = 3.0
 ILS_LIMIT = 5.0
-
-
-def check(inst, trig, arcs, cost):
-    """Kontroll i pavarur me evaluatorin e ngadaltë."""
-    assert is_valid(inst, arcs), "tur jo i vlefshëm"
-    assert abs(tour_cost(inst, arcs, trig) - cost) < 1e-6, "kosto e papërputhshme"
 
 
 def run(outdir):
@@ -36,12 +30,12 @@ def run(outdir):
         t0 = time.perf_counter()
         ls_arcs, ls_cost, _ = local_search(inst, tour, LS_LIMIT)
         ls_dt = time.perf_counter() - t0
-        check(inst, trig, ls_arcs, ls_cost)
+        check_cost(inst, ls_arcs, ls_cost, trig)
 
         t0 = time.perf_counter()
         ils_arcs, ils_cost, iters = iterated_local_search(inst, tour, ILS_LIMIT)
         ils_dt = time.perf_counter() - t0
-        check(inst, trig, ils_arcs, ils_cost)
+        check_cost(inst, ils_arcs, ils_cost, trig)
 
         gain = 100 * (base - ils_cost) / base
         print(f"{path:<26}{inst.n:>5}{base:>10.1f}{ls_cost:>9.1f}{ils_cost:>9.1f}{gain:>7.1f}{iters:>7}{ls_dt:>7.2f}")

@@ -9,7 +9,7 @@ import tracemalloc
 
 from src.runfiles import new_run, require_instances, write_rows
 from src.loader import load_instance
-from src.evaluator import is_valid, tour_cost, build_trigger_index
+from src.evaluator import check_cost, tour_cost, build_trigger_index
 from src.algorithms import nearest_neighbour
 from src.localsearch import local_search
 from src.ils import iterated_local_search
@@ -19,12 +19,6 @@ SUBSET = ["grf1", "grf4", "grf6", "grf10", "grf14", "grf18",
 SEEDS = [0, 1, 2, 3, 4]
 LS_LIMIT = 10.0
 ILS_LIMIT = 5.0
-
-
-def check(inst, trig, arcs, cost):
-    """Kontroll i pavarur me evaluatorin e ngadaltë."""
-    assert is_valid(inst, arcs), "tur jo i vlefshëm"
-    assert abs(tour_cost(inst, arcs, trig) - cost) < 1e-6, "kosto e papërputhshme"
 
 
 def measure_memory(path):
@@ -66,14 +60,14 @@ def run(names, files, outdir):
         t0 = time.perf_counter()
         ls_arcs, ls_cost, _ = local_search(inst, tour, LS_LIMIT)
         ls_dt = time.perf_counter() - t0
-        check(inst, trig, ls_arcs, ls_cost)
+        check_cost(inst, ls_arcs, ls_cost, trig)
 
         ils_costs = []
         for seed in SEEDS:
             t0 = time.perf_counter()
             arcs, cost, iters = iterated_local_search(inst, tour, ILS_LIMIT, seed=seed)
             dt = time.perf_counter() - t0
-            check(inst, trig, arcs, cost)
+            check_cost(inst, arcs, cost, trig)
             ils_costs.append(cost)
             rows.append({
                 "instance": name, "nodes": inst.n, "arcs": len(inst.arcs), "relations": n_rel,
