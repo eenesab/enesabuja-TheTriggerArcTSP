@@ -1,50 +1,41 @@
 """Grafiku i konvergjencës së ILS: përmirësimi mbi baseline ndaj kohës.
 Përdorimi:  python convergence.py         (ekzekuton eksperimentin dhe vizaton)
             python convergence.py plot    (vetëm vizaton nga results/convergence.csv)
-Shkruan results/convergence.csv dhe results/plots/convergence.png."""
+Shkruan CSV dhe PNG në runs/."""
 import bisect
 import csv
-import glob
 import math
 import os
 import statistics
 import sys
+from pathlib import Path
+from src.runfiles import new_run, require_instances, write_rows
 
 INSTANCES = ["grf14", "grf18", "grf114", "grf134"]
 SEEDS = [0, 1, 2, 3, 4]
 TIME_LIMIT = 30.0          # sekonda për seed
 MAIN_BUDGET = 5.0          # buxheti i përdorur te experiments.py
 LS_LIMIT = 10.0
-CSV_PATH = "results/convergence.csv"
-PNG_PATH = "results/plots/convergence.png"
-FIELDS = ["instance", "nodes", "kind", "seed", "time", "cost"]
 
 
 def gain(base, x):
     return 100.0 * (base - x) / base
 
 
-def run():
+def run(files, outdir):
     from src.loader import load_instance
     from src.evaluator import is_valid, tour_cost, build_trigger_index
     from src.algorithms import nearest_neighbour
     from src.localsearch import local_search
     from src.ils import iterated_local_search
 
-    files = {os.path.splitext(os.path.basename(p))[0]: p
-             for p in glob.glob("data/**/*.txt", recursive=True)}
-    os.makedirs("results", exist_ok=True)
     rows = []
     for name in INSTANCES:
-        if name not in files:
-            print(f"{name}: skedari mungon në data/")
-            continue
         inst = load_instance(files[name])
         trig = build_trigger_index(inst)
         tour = nearest_neighbour(inst, total_steps=150_000, trig=trig)
         if tour is None:
-            print(f"{name}: baseline pa tur")
-            continue
+            raise SystemExit(f"No baseline tour found for {name}.")
         base = tour_cost(inst, tour, trig)
         _, ls_cost, _ = local_search(inst, tour, LS_LIMIT)
         rows.append(dict(instance=name, nodes=inst.n, kind="baseline", seed="", time=0.0, cost=base))
@@ -56,19 +47,15 @@ def run():
             assert abs(tour_cost(inst, arcs, trig) - cost) < 1e-6, "kosto e papërputhshme"
             for t, c in trace:
                 rows.append(dict(instance=name, nodes=inst.n, kind="ils", seed=seed,
-                                 time=round(t, 4), cost=round(c, 4)))
+                                 time=t, cost=c))
             print(f"{name} seed {seed}: {base:.1f} -> {cost:.1f} ({iters} iterime)")
 
-    with open(CSV_PATH, "w", newline="", encoding="utf-8") as f:
-        w = csv.DictWriter(f, fieldnames=FIELDS)
-        w.writeheader()
-        w.writerows(rows)
-    print("U shkrua", CSV_PATH)
+    write_rows(outdir / "convergence.csv", rows)
 
 
-def load_csv():
+def load_csv(path):
     data = {}
-    with open(CSV_PATH, encoding="utf-8") as f:
+    with open(path, encoding="utf-8") as f:
         for r in csv.DictReader(f):
             d = data.setdefault(r["instance"], {"n": int(r["nodes"]), "traces": {}})
             if r["kind"] == "baseline":
@@ -79,7 +66,7 @@ def load_csv():
                 d["traces"].setdefault(int(r["seed"]), []).append((float(r["time"]), float(r["cost"])))
     for d in data.values():
         for tr in d["traces"].values():
-            tr.sort()
+            tr.sort(key=lambda entry: entry[0])
     return data
 
 
@@ -90,7 +77,7 @@ def value_at(tr, t):
     return tr[max(k, 0)][1]
 
 
-def plot():
+def plot(csv_path, png_path):
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
@@ -98,7 +85,7 @@ def plot():
     from matplotlib.patches import Patch
 
     col_ils, col_ls = "#ff7f0e", "#1f77b4"
-    data = load_csv()
+    data = load_csv(csv_path)
     names = [n for n in INSTANCES if n in data]
     t_min = 0.01
     grid = [t_min * (TIME_LIMIT / t_min) ** (k / 300) for k in range(301)]
@@ -150,7 +137,7 @@ def plot():
     handles = [
         Line2D([0], [0], color=col_ils, lw=2, label=f"ILS: mesatarja e {len(SEEDS)} seed-eve"),
         Patch(color=col_ils, alpha=0.25, label="ILS: min–max mbi seed-et"),
-        Line2D([0], [0], color=col_ls, ls=":", lw=1.8, label="Local search (optimum lokal)"),
+        Line2D([0], [0], color=col_ls, ls=":", lw=1.8, label="Local search (rezultat i LS)"),
         Line2D([0], [0], color="0.4", ls="--", lw=1, label=f"buxheti i eksperimenteve ({MAIN_BUDGET:g} s)"),
     ]
     fig.legend(handles=handles, loc="lower center", ncol=4, fontsize=9, frameon=False)
@@ -158,15 +145,19 @@ def plot():
     fig.text(0.5, 0.045, "Koha matet nga nisja e ILS (pa kohën e baseline-it). Pikat e zeza shënojnë 5 s dhe 30 s.",
              ha="center", fontsize=8)
     fig.tight_layout(rect=(0, 0.08, 1, 0.96))
-    os.makedirs(os.path.dirname(PNG_PATH), exist_ok=True)
-    fig.savefig(PNG_PATH, dpi=150)
+    os.makedirs(os.path.dirname(png_path), exist_ok=True)
+    fig.savefig(png_path, dpi=150)
     plt.close(fig)
-    print("Grafiku u ruajt te", PNG_PATH)
+    print("Grafiku u ruajt te", png_path)
 
 
 if __name__ == "__main__":
-    if len(sys.argv) > 1 and sys.argv[1] == "plot":
-        plot()
+    if sys.argv[1:2] == ["plot"]:
+        source = Path(sys.argv[2]) if len(sys.argv) > 2 else Path("results")
+        with new_run("convergence-plot") as outdir:
+            plot(source / "convergence.csv", outdir / "convergence.png")
     else:
-        run()
-        plot()
+        files = require_instances(INSTANCES)
+        with new_run("convergence") as outdir:
+            run(files, outdir)
+            plot(outdir / "convergence.csv", outdir / "convergence.png")

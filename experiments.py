@@ -1,15 +1,13 @@
 """Eksperimente: disa seed për instancë, kohë, memorie, kosto.
 Përdorimi:  python experiments.py            (nëngrupi i paracaktuar)
             python experiments.py grf1 grf14 (vetëm këto)
-Shkruan results/experiments.csv."""
-import csv
-import glob
-import os
+Shkruan experiments.csv në runs/."""
 import statistics
 import sys
 import time
 import tracemalloc
 
+from src.runfiles import new_run, require_instances, write_rows
 from src.loader import load_instance
 from src.evaluator import is_valid, tour_cost, build_trigger_index
 from src.algorithms import nearest_neighbour
@@ -36,6 +34,9 @@ def measure_memory(path):
     load_peak = tracemalloc.get_traced_memory()[1]
     trig = build_trigger_index(inst)
     tour = nearest_neighbour(inst, total_steps=150_000, trig=trig)
+    if tour is None:
+        tracemalloc.stop()
+        raise SystemExit(f"No baseline tour found for {path}.")
     local_search(inst, tour, 2.0)
     iterated_local_search(inst, tour, 1.0)
     peak = tracemalloc.get_traced_memory()[1]
@@ -43,19 +44,12 @@ def measure_memory(path):
     return load_peak / 1e6, peak / 1e6
 
 
-def main():
-    names = sys.argv[1:] or SUBSET
-    files = {os.path.splitext(os.path.basename(p))[0]: p
-             for p in glob.glob("data/**/*.txt", recursive=True)}
-    os.makedirs("results", exist_ok=True)
+def run(names, files, outdir):
     rows = []
     print(f"{'instanca':<9}{'N':>5}{'baseline':>10}{'LS':>9}{'ILS mes':>9}{'std':>6}"
           f"{'min':>8}{'load MB':>9}{'peak MB':>9}")
     for name in names:
-        path = files.get(name)
-        if path is None:
-            print(f"{name}: skedari mungon në data/")
-            continue
+        path = files[name]
         load_mb, peak_mb = measure_memory(path)
 
         inst = load_instance(path)
@@ -66,8 +60,7 @@ def main():
         tour = nearest_neighbour(inst, total_steps=150_000, trig=trig)
         base_dt = time.perf_counter() - t0
         if tour is None:
-            print(f"{name}: baseline pa tur")
-            continue
+            raise SystemExit(f"No baseline tour found for {name}.")
         base = tour_cost(inst, tour, trig)
 
         t0 = time.perf_counter()
@@ -94,12 +87,11 @@ def main():
               f"{statistics.mean(ils_costs):>9.1f}{statistics.stdev(ils_costs):>6.2f}"
               f"{min(ils_costs):>8.1f}{load_mb:>9.1f}{peak_mb:>9.1f}")
 
-    with open("results/experiments.csv", "w", newline="", encoding="utf-8") as f:
-        w = csv.DictWriter(f, fieldnames=list(rows[0].keys()))
-        w.writeheader()
-        w.writerows(rows)
-    print("U shkrua results/experiments.csv")
+    write_rows(outdir / "experiments.csv", rows)
 
 
 if __name__ == "__main__":
-    main()
+    names = sys.argv[1:] or SUBSET
+    files = require_instances(names)
+    with new_run("experiments") as outdir:
+        run(names, files, outdir)

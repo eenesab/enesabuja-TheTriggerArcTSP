@@ -1,9 +1,8 @@
-"""Baseline + local search + ILS mbi të gjitha instancat në data/; shkruan results/metrics.csv."""
-import csv
+"""Baseline + local search + ILS mbi të gjitha instancat në data/; shkruan metrics.csv në runs/."""
 import glob
-import os
 import time
 
+from src.runfiles import new_run, write_rows
 from src.loader import load_instance
 from src.evaluator import is_valid, tour_cost, build_trigger_index
 from src.algorithms import nearest_neighbour
@@ -20,9 +19,10 @@ def check(inst, trig, arcs, cost):
     assert abs(tour_cost(inst, arcs, trig) - cost) < 1e-6, "kosto e papërputhshme"
 
 
-def main():
+def run(outdir):
     files = sorted(glob.glob("data/**/*.txt", recursive=True))
-    os.makedirs("results", exist_ok=True)
+    if not files:
+        raise SystemExit("No input files under data/.")
     rows = []
     print(f"{'instanca':<26}{'N':>5}{'baseline':>10}{'LS':>9}{'ILS':>9}{'ulje%':>7}{'iter':>7}{'LS s':>7}")
     for path in files:
@@ -30,8 +30,7 @@ def main():
         trig = build_trigger_index(inst)
         tour = nearest_neighbour(inst, total_steps=150_000, trig=trig)
         if tour is None:
-            print(f"{path:<26}{inst.n:>5}{'pa tur':>10}")
-            continue
+            raise SystemExit(f"No baseline tour found for {path}.")
         base = tour_cost(inst, tour, trig)
 
         t0 = time.perf_counter()
@@ -53,12 +52,9 @@ def main():
             "ls_sec": round(ls_dt, 3), "ils_sec": round(ils_dt, 3), "ils_iters": iters,
         })
 
-    with open("results/metrics.csv", "w", newline="", encoding="utf-8") as f:
-        w = csv.DictWriter(f, fieldnames=list(rows[0].keys()))
-        w.writeheader()
-        w.writerows(rows)
-    print("U shkrua results/metrics.csv")
+    write_rows(outdir / "metrics.csv", rows)
 
 
 if __name__ == "__main__":
-    main()
+    with new_run("metrics") as outdir:
+        run(outdir)

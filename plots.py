@@ -1,5 +1,8 @@
-"""Grafikë nga results/experiments.csv -> results/plots/*.png"""
+"""Grafikë nga experiments.csv në një dosje të re brenda runs/."""
 import csv
+import sys
+from pathlib import Path
+from src.runfiles import new_run
 import os
 import statistics
 from collections import defaultdict
@@ -175,15 +178,8 @@ def plot_time(data, outdir):
     plt.close(fig)
 
 
-def main():
-    outdir = "results/plots"
-    os.makedirs(outdir, exist_ok=True)
-    for old in ("gain_vs_nodes.png", "time_vs_nodes.png"):
-        p = os.path.join(outdir, old)
-        if os.path.exists(p):
-            os.remove(p)
-
-    data = per_instance(load_rows())
+def plot(source, outdir):
+    data = per_instance(load_rows(source / "experiments.csv"))
     plot_gain(data, outdir)
     plot_memory(data, outdir)
     plot_time(data, outdir)
@@ -194,8 +190,9 @@ def main():
             ls_g = statistics.mean(gain(x["base"], x["ls"]) for x in d)
             ils_g = statistics.mean(gain(x["base"], x["ils_mean"]) for x in d)
             print(f"{label}: LS {ls_g:.1f}% | ILS {ils_g:.1f}% mesatarisht mbi baseline ({len(d)} instanca)")
-    print("Grafikët u ruajtën te results/plots/")
 
 
 if __name__ == "__main__":
-    main()
+    source = Path(sys.argv[1]) if sys.argv[1:] else Path("results")
+    with new_run("plots") as outdir:
+        plot(source, outdir)
