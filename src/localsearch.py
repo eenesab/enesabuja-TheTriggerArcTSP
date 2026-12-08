@@ -74,7 +74,7 @@ def arcs_of(nodes, arc_of):
     return out
 
 
-def feasible_neighbours(nodes, arc_of):
+def feasible_neighbours(nodes, arc_of, deadline=None):
     """
     Gjeneron vetëm turet fqinje që kanë të gjitha harqet. Kontrollojmë vetëm
     harqet e reja (3 për relocate, 4 për swap) para se të ndërtojmë listën.
@@ -84,6 +84,8 @@ def feasible_neighbours(nodes, arc_of):
     # Relocate: segment me gjatësi 1..3 hiqet dhe futet diku tjetër
     for L in (1, 2, 3):
         for i in range(1, n - L + 1):
+            if deadline is not None and time.perf_counter() >= deadline:
+                return
             seg = nodes[i:i + L]
             prev = nodes[i - 1]
             nxt = nodes[(i + L) % n]
@@ -100,6 +102,8 @@ def feasible_neighbours(nodes, arc_of):
     # Swap: këmbe nyjet në pozicionet i dhe j
     for i in range(1, n - 1):
         for j in range(i + 1, n):
+            if deadline is not None and time.perf_counter() >= deadline:
+                return
             cand = nodes[:]
             cand[i], cand[j] = cand[j], cand[i]
             ok = True
@@ -124,6 +128,7 @@ def local_search(inst, arc_seq, time_limit=3.0, arc_of=None, on_improve=None):
     on_improve(kosto) thirret pas çdo përmirësimi (përdoret për grafikun e konvergjencës).
     Kthen (harqet, kosto, numri i lëvizjeve).
     """
+    deadline = time.perf_counter() + time_limit
     if arc_of is None:
         arc_of = make_arc_of(inst)
     arcs = list(arc_seq)
@@ -131,13 +136,12 @@ def local_search(inst, arc_seq, time_limit=3.0, arc_of=None, on_improve=None):
     n = len(nodes)
     pref = _prefix(arc_costs(inst, arcs))
     best = pref[-1]
-    t0 = time.perf_counter()
     moves = 0
     improved = True
     while improved:
         improved = False
-        for cand in feasible_neighbours(nodes, arc_of):
-            if time.perf_counter() - t0 > time_limit:
+        for cand in feasible_neighbours(nodes, arc_of, deadline):
+            if time.perf_counter() >= deadline:
                 return arcs, best, moves
             # p = pozicioni i parë ku nyjet ndryshojnë; harku i parë i ndryshuar është p-1
             p = 1
