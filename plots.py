@@ -122,6 +122,8 @@ def plot_memory(data, outdir):
     cycle = [(18, 18), (18, -22), (-52, 24), (-52, -24)]              # zhvendosje në pikë
     for k, x in enumerate(pts):
         dx, dy = cycle[k % 4]
+        if x["name"] == "grf120":
+            dx, dy = 36, -26
         if x["rel"] < 3000:                      # pikat e para afër boshtit: etiketa djathtas
             dx = abs(dx)
         ax.annotate(x["name"], (x["rel"], x["mem"]), fontsize=7,
